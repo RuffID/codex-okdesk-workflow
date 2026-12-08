@@ -61,12 +61,17 @@ function Assert-OkdeskId {
 }
 
 function Invoke-OkdeskJson {
-    param([Collections.IDictionary]$Context, [string]$Resource)
+    param([Collections.IDictionary]$Context, [string]$Resource, [long]$IssueListPage = 0)
     # No caller-controlled HTTP method, query, body, host or arbitrary resource.
-    if ($Resource -cnotmatch '^(issues/[1-9][0-9]*(/comments|/attachments/[1-9][0-9]*)?|equipments/([1-9][0-9]*|parameters))$') {
+    if ($Resource -ceq 'issues/list') {
+        if ($IssueListPage -lt 1) { throw 'Issue list page must be positive.' }
+    } elseif ($IssueListPage -ne 0 -or $Resource -cnotmatch '\A(issues/[1-9][0-9]*(/comments|/attachments/[1-9][0-9]*)?|equipments/([1-9][0-9]*|parameters))\z') {
         throw 'Resource is outside the read-only Okdesk allowlist.'
     }
     $url = $Context.siteUrl + '/api/v1/' + $Resource + '?api_token=' + [uri]::EscapeDataString($Context.token)
+    if ($IssueListPage -gt 0) {
+        $url += '&fields%5Bissue%5D=id,title&sorting%5Bfield%5D=created_at&sorting%5Bdirection%5D=reverse&page%5Bsize%5D=50&page%5Bnumber%5D=' + $IssueListPage
+    }
     $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Get, $url)
     [void]$request.Headers.TryAddWithoutValidation('Accept', 'application/json')
     $response = $null
@@ -102,8 +107,8 @@ function Get-OkdeskObject {
 }
 
 function Get-OkdeskArray {
-    param([Collections.IDictionary]$Context, [string]$Resource)
-    $items = Invoke-OkdeskJson $Context $Resource
+    param([Collections.IDictionary]$Context, [string]$Resource, [long]$IssueListPage = 0)
+    $items = Invoke-OkdeskJson $Context $Resource $IssueListPage
     if ($items -isnot [array]) { throw 'Okdesk list response has an unexpected shape; results may be incomplete.' }
     foreach ($item in $items) {
         if ($item -isnot [Collections.IDictionary]) { throw 'Okdesk list contains an invalid object.' }

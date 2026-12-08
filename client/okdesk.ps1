@@ -1,13 +1,16 @@
 #requires -Version 7.5
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('GetIssue', 'DownloadAttachments', 'GetEquipment', 'GetEquipmentParameters')][string]$Command,
+    [Parameter(Mandatory)][ValidateSet('SearchIssues', 'GetIssue', 'DownloadAttachments', 'GetEquipment', 'GetEquipmentParameters')][string]$Command,
     [ValidateRange(1, [long]::MaxValue)][long]$IssueId,
     [ValidateRange(1, [long]::MaxValue)][long]$EquipmentId,
     [string[]]$AttachmentIds = @(),
     [string[]]$ApprovedLargeAttachmentIds = @(),
     [string[]]$TrustedFileHosts = @(),
-    [switch]$WithAttachments
+    [switch]$WithAttachments,
+    [ValidateNotNullOrEmpty()][string[]]$TitleTerms,
+    [ValidateRange(1, 2147483647)][int]$StartPage = 1,
+    [ValidateRange(1, 2147483647)][int]$PageCount = 10
 )
 
 Set-StrictMode -Version Latest
@@ -17,6 +20,7 @@ $state = $null
 
 try {
     $allowedParameters = switch ($Command) {
+        'SearchIssues' { @('Command', 'TitleTerms', 'StartPage', 'PageCount') }
         'GetIssue' { @('Command', 'IssueId', 'WithAttachments', 'AttachmentIds', 'ApprovedLargeAttachmentIds', 'TrustedFileHosts') }
         'DownloadAttachments' { @('Command', 'IssueId', 'AttachmentIds', 'ApprovedLargeAttachmentIds', 'TrustedFileHosts') }
         'GetEquipment' { @('Command', 'EquipmentId') }
@@ -24,6 +28,9 @@ try {
     }
     foreach ($name in $PSBoundParameters.Keys) {
         if ($name -notin $allowedParameters) { throw "Parameter $name is not supported by $Command." }
+    }
+    if ($Command -eq 'SearchIssues') {
+        if (-not $TitleTerms -or @($TitleTerms | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) { throw 'Nonblank TitleTerms are required.' }
     }
     if ($Command -in @('GetIssue', 'DownloadAttachments') -and -not $PSBoundParameters.ContainsKey('IssueId')) { throw 'IssueId is required.' }
     if ($Command -eq 'GetEquipment' -and -not $PSBoundParameters.ContainsKey('EquipmentId')) { throw 'EquipmentId is required.' }
@@ -43,6 +50,7 @@ try {
     $context = New-OkdeskContext -TrustedFileHosts $TrustedFileHosts
     $state = New-OkdeskState (Split-Path $PSScriptRoot -Parent) $context
     $result = switch ($Command) {
+        'SearchIssues' { Find-OkdeskIssueTitles $context $TitleTerms $StartPage $PageCount }
         'GetIssue' { Get-OkdeskIssueBundle $context $state $IssueId -WithAttachments:$WithAttachments -AttachmentIds $AttachmentIds -ApprovedLargeAttachmentIds $ApprovedLargeAttachmentIds }
         'DownloadAttachments' { Get-OkdeskIssueBundle $context $state $IssueId -WithAttachments -AttachmentsOnly -AttachmentIds $AttachmentIds -ApprovedLargeAttachmentIds $ApprovedLargeAttachmentIds }
         'GetEquipment' { Get-OkdeskEquipmentBundle $context $state $EquipmentId }

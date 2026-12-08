@@ -6,6 +6,7 @@
 
 | Команда | Обязательные параметры | Результат |
 | --- | --- | --- |
+| `SearchIssues` | `-TitleTerms` | Номера и темы совпадений, число просмотренных тем и следующая страница |
 | `GetIssue` | `-IssueId` | Заявка, комментарии, всё непосредственно прикреплённое оборудование, текст/JSON |
 | `GetIssue -WithAttachments` | `-IssueId` | Дополнительно файлы заявки и комментариев, встроенные изображения, манифест |
 | `DownloadAttachments` | `-IssueId` | Файлы заявки и комментариев; оборудование повторно не читается |
@@ -19,6 +20,7 @@
 Используются только:
 
 ```text
+GET /api/v1/issues/list
 GET /api/v1/issues/{id}
 GET /api/v1/issues/{id}/comments
 GET /api/v1/issues/{id}/attachments/{attachment_id}

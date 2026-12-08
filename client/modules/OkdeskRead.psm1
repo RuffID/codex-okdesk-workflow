@@ -268,4 +268,28 @@ function Get-OkdeskEquipmentBundle {
     return @{ equipmentId = $EquipmentId; collectedAt = $State.collectedAt; snapshotPath = $paths.snapshotPath; textPath = $paths.textPath }
 }
 
-Export-ModuleMember -Function Get-OkdeskIssueBundle, Get-OkdeskEquipmentBundle
+function Find-OkdeskIssueTitles {
+    param([Collections.IDictionary]$Context, [string[]]$TitleTerms, [long]$StartPage, [int]$PageCount)
+    $seen = [Collections.Generic.HashSet[long]]::new()
+    $matchesFound = [Collections.Generic.List[object]]::new()
+    $nextPage = $StartPage
+    for ($i = 0; $i -lt $PageCount; $i++) {
+        $items = Get-OkdeskArray $Context 'issues/list' -IssueListPage $nextPage
+        foreach ($item in $items) {
+            Assert-OkdeskId $item['id']
+            if ($item['title'] -isnot [string]) { throw 'Okdesk list item has no valid title.' }
+            if (-not $seen.Add([long]$item['id'])) { continue }
+            foreach ($term in $TitleTerms) {
+                if ($item.title.Contains($term.Trim(), [StringComparison]::OrdinalIgnoreCase)) {
+                    $matchesFound.Add(@{ id = $item.id; title = $item.title })
+                    break
+                }
+            }
+        }
+        if ($items.Count -lt 50) { $nextPage = $null; break }
+        $nextPage++
+    }
+    return @{ matches = $matchesFound; scanned = $seen.Count; nextPage = $nextPage }
+}
+
+Export-ModuleMember -Function Get-OkdeskIssueBundle, Get-OkdeskEquipmentBundle, Find-OkdeskIssueTitles
